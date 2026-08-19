@@ -1,11 +1,14 @@
 class PresentationsController < ApplicationController
-  skip_before_action :authenticate_user!
+  skip_before_action :authenticate_user!, unless: :preview_mode?
 
   def index
     now = Time.current
 
-    # Check if preview mode
-    if params[:preview_ids].present?
+    if preview_mode?
+      unless current_user.admin?
+        head :forbidden
+        return
+      end
       @presentations_by_room = preview_presentations
     else
       @presentations_by_room = normal_presentations(now)
@@ -59,5 +62,9 @@ class PresentationsController < ApplicationController
 
   def presentation_params
     params.require(:presentation).permit(:room_id, :active, :image)
+  end
+
+  def preview_mode?
+    params[:preview_ids].present?
   end
 end
