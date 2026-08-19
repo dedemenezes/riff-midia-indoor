@@ -2,27 +2,19 @@ class ImportPresentationsJob < ApplicationJob
   queue_as :default
 
   def perform
-    warning = []
+    errors = []
 
     begin
-      # Step 1: Scrape and parse CSV
       presentations_data = scrape_and_parse
+      validated_data = validate_presentations(presentations_data, errors)
 
-      # Step 2: Validate presentations
-      validated_data = validate_presentations(presentations_data, warning)
-
-      # Step 3: Check for warning
-      if warning.any?
-        broadcast_flash(:alert, "Imported with #{warning.count} warning(s): #{warning.join(', ')}")
+      if errors.any?
+        broadcast_flash(:alert, "Import failed: #{errors.join(', ')}")
         return
       end
 
-      # Step 4: Import in transaction
       import_count = import_presentations(validated_data)
-
-      # Broadcast success
       broadcast_flash(:notice, "Successfully imported #{import_count} presentations (deleted all previous presentations)")
-
     rescue => e
       broadcast_flash(:alert, "Import failed: #{e.message}")
       Rails.logger.error "[RAILS::LOGGER::ERROR] ImportPresentationsJob failed: #{e.message}"
@@ -54,30 +46,20 @@ class ImportPresentationsJob < ApplicationJob
     presentations_data
   end
 
-  def validate_presentations(presentations_data, warning)
-    validated_data = []
-    rooms = Room.all
+  def validate_presentations(presentations_data, errors)
+    rooms = Room.all.to_a
 
-    presentations_data.each_with_index do |row, index|
-      # Check if room exists
-      room = rooms.find{ |room| room.name == row[:room_id] }
+    presentations_data.map.with_index do |row, index|
+      room_name = row[:room_id].to_s.strip
+      row[:room_name] = room_name
+      row[:room] = rooms.find { |room| room.name == room_name }
 
-      if room.nil?
-        room = Room.create!(name: row[:room_id])
-        warning << "Row #{index + 1}: Room '#{row[:room_id]}' not found so WE CREATE '#{row[:room_id]}' room. Please, ensure it should exist."
+      if row[:title].blank? || row[:start_time].blank? || row[:end_time].blank? || room_name.blank?
+        errors << "Row #{index + 1}: [ERROR] Missing required fields"
       end
 
-      # Check required fields
-      if row[:title].blank? || row[:start_time].blank? || row[:end_time].blank?
-        warning << "Row #{index + 1}: [ERROR] Missing required fields"
-      end
-
-      # Add room object to data
-      row[:room] = room
-      validated_data << row
+      row
     end
-
-    validated_data
   end
 
   def import_presentations(validated_data)
@@ -85,6 +67,7 @@ class ImportPresentationsJob < ApplicationJob
       Presentation.destroy_all
 
       validated_data.each do |data|
+        room = data[:room] || Room.find_or_create_by!(name: data[:room_name])
         Presentation.create!(
           title: data[:title],
           start_time: data[:start_time],
@@ -92,7 +75,7 @@ class ImportPresentationsJob < ApplicationJob
           presenter_name: data[:presenter_name],
           category: data[:category],
           description: data[:description],
-          room: data[:room]
+          room: room
         )
       end
     end
