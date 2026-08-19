@@ -28,43 +28,48 @@ class PresentationAutoUpdateJob < ApplicationJob
   private
 
   def process_room(room)
-    changed = false
-    current_active = room.presentations.where(active: true).first
+    current_active = room.presentations.find_by(active: true)
 
     if current_active && should_deactivate?(current_active)
       Rails.logger.info "[AUTO-UPDATE] Room #{room.id}: Deactivating '#{current_active.title}' (ends at #{current_active.end_time})"
       current_active.update_columns(active: false, updated_at: Time.current)
-      changed = true
-
-      next_presentation = room.presentations
-                              .where(active: false)
-                              .where("start_time > ?", @current_time)
-                              .order(start_time: :asc)
-                              .first
-
-      if next_presentation
-        Rails.logger.info "[AUTO-UPDATE] Room #{room.id}: Activating next '#{next_presentation.title}' (starts at #{next_presentation.start_time})"
-        next_presentation.update_columns(active: true, updated_at: Time.current)
-      else
-        Rails.logger.warn "[AUTO-UPDATE] Room #{room.id}: No upcoming presentations to activate"
-      end
+      activate_presentation(room, next_upcoming(room), reason: "next")
+      true
     elsif current_active.nil?
-      next_presentation = room.presentations
-                              .where(active: false)
-                              .where("start_time >= ?", @current_time)
-                              .order(start_time: :asc)
-                              .first
-
-      if next_presentation
-        Rails.logger.info "[AUTO-UPDATE] Room #{room.id}: No active presentation, activating '#{next_presentation.title}'"
-        next_presentation.update_columns(active: true, updated_at: Time.current)
-        changed = true
+      presentation = current_in_window(room) || next_upcoming(room)
+      if presentation
+        activate_presentation(room, presentation, reason: "no active presentation")
+        true
       else
         Rails.logger.debug "[AUTO-UPDATE] Room #{room.id}: No presentations to activate"
+        false
       end
+    else
+      false
     end
+  end
 
-    changed
+  def current_in_window(room)
+    room.presentations
+        .where(active: false)
+        .where("start_time <= ? AND end_time > ?", @current_time, @current_time)
+        .order(start_time: :asc)
+        .first
+  end
+
+  def next_upcoming(room)
+    room.presentations
+        .where(active: false)
+        .where("start_time > ?", @current_time)
+        .order(start_time: :asc)
+        .first
+  end
+
+  def activate_presentation(room, presentation, reason:)
+    return unless presentation
+
+    Rails.logger.info "[AUTO-UPDATE] Room #{room.id}: Activating '#{presentation.title}' (#{reason}, starts at #{presentation.start_time})"
+    presentation.update_columns(active: true, updated_at: Time.current)
   end
 
   def should_deactivate?(presentation)
