@@ -1,7 +1,4 @@
 require "test_helper"
 
-class PresentationsControllerTest < ActionDispatch::IntegrationTest
-  # test "the truth" do
-  #   assert true
-  # end
-end
+# Legacy filename from the media_files → presentations rename.
+# Controller tests live in presentations_controller_test.rb.

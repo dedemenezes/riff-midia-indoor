@@ -24,20 +24,7 @@ class PresentationsController < ApplicationController
 
   def normal_presentations(now)
     Room.includes(:presentations).active.map do |room|
-      active = room.presentations.find do |p|
-        p.start_time <= now && p.end_time >= now
-      end
-
-      upcoming = room.presentations
-                    .where("start_time > ?", now)
-                    .order(start_time: :asc)
-                    .to_a
-
-      presentations = []
-      presentations << active if active
-      presentations.concat(upcoming).uniq!
-
-      [room, presentations.first(2)]
+      [room, room.presentations_for_display(at: now)]
     end.to_h
   end
 

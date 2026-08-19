@@ -71,24 +71,9 @@ class Presentation < ApplicationRecord
 
   def broadcast_room_presentations
     I18n.with_locale(:'pt-BR') do
-      now = Time.current
-
-      # Find active presentation for this room
-      # active_presentation = room.presentations.where("start_time <= ? AND end_time >= ?", now, now).first
-      active_presentation = room.presentations.find do |p|
-        p.start_time <= now && p.end_time >= now
-      end
-
-      upcoming_presentations = room.presentations
-                                   .where("start_time > ?", now)
-                                   .order(start_time: :asc)
-                                   .limit(2)
-
-      presentations_to_display = []
-      presentations_to_display << active_presentation if active_presentation
-      presentations_to_display.concat(upcoming_presentations.to_a)
-      presentations_to_display = presentations_to_display.uniq.first(2)
-      Rails.logger.info "[Presentation#broadcast_room_presentations] - #{presentations_to_display.first.title} || #{presentations_to_display.last.title}"
+      presentations_to_display = room.presentations_for_display
+      titles = presentations_to_display.map(&:title).join(" || ")
+      Rails.logger.info "[Presentation#broadcast_room_presentations] - #{titles}"
 
       broadcast_replace_to "presentations",
                            target: dom_id(room, :presentations),

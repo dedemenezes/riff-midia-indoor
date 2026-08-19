@@ -80,25 +80,11 @@ class PresentationAutoUpdateJob < ApplicationJob
   # CHANGED: Extracted from model - broadcasts to index page (presentations table)
   def broadcast_room_presentations(room)
     I18n.with_locale(:'pt-BR') do
-      now = Time.current
-
-      active_presentation = room.presentations.where("start_time <= ? AND end_time >= ?", now, now).first
-
-      upcoming_presentations = room.presentations
-                                   .where("start_time > ?", now)
-                                   .order(start_time: :asc)
-                                   .limit(2)
-
-      presentations_to_display = []
-      presentations_to_display << active_presentation if active_presentation
-      presentations_to_display.concat(upcoming_presentations.to_a)
-      presentations_to_display = presentations_to_display.uniq.first(2)
-
       Turbo::StreamsChannel.broadcast_replace_to(
         "presentations",
         target: ActionView::RecordIdentifier.dom_id(room, :presentations),
         partial: "rooms/presentations",
-        locals: { room: room, presentations: presentations_to_display }
+        locals: { room: room, presentations: room.presentations_for_display }
       )
     end
   end
